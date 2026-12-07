@@ -137,6 +137,9 @@ struct MetalTool: EmulatedTool {
                 environment: Environment(environment),
                 workingDirectory: workingDirectory.map { FilePath($0) },
             ),
+            // A source on standard input (`metal -x metal -`), as shader build scripts pass it. Without
+            // this the tool reads nothing and still succeeds, giving an empty library.
+            input: .fileDescriptor(.standardInput, closeAfterSpawningProcess: false),
             output: .data(limit: .max),
             error: .data(limit: .max),
         )
