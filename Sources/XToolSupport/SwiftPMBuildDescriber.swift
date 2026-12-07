@@ -51,6 +51,10 @@ struct SwiftPMBuildDescriber {
         try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
         let source = temporaryDirectory.appending(path: "empty.c")
         try writeIfChanged(Data(), to: source)
+        // Swift Build only extracts App Intents metadata for targets that compile Swift, and the
+        // app's own code lives in package targets: give the bundle target a Swift file too.
+        let swiftSource = temporaryDirectory.appending(path: "xtool-bundle.swift")
+        try writeIfChanged(Data("// Lets Swift Build run App Intents metadata extraction for this bundle.\n".utf8), to: swiftSource)
 
         for product in products {
             if product.packageProduct.productType == .staticArchive {
@@ -62,7 +66,7 @@ struct SwiftPMBuildDescriber {
             }
             let target = try bundleTarget(
                 product, extensions: product.isExtension ? [] : Array(products.dropFirst()),
-                root: root, source: source, project: &project
+                root: root, sources: [source, swiftSource], project: &project
             )
             try project.addTarget { _ in target }
         }
@@ -75,18 +79,21 @@ struct SwiftPMBuildDescriber {
         _ product: ProjectProduct,
         extensions: [ProjectProduct],
         root: URL,
-        source: URL,
+        sources: [URL],
         project: inout XPIF.Project
     ) throws -> XPIF.Target {
         let id = product.targetGUID
         let settings = try bundleSettings(product, root: root)
-        let sourceReference = project.mainGroup.addFileReference { _ in
-            XPIF.FileReference(id: "\(id):source-ref", path: source.path, pathBase: .absolute)
+        let sourceFiles = sources.enumerated().map { index, source -> XPIF.BuildFile in
+            // Keep the first file's IDs as they were, so existing build state stays valid.
+            let suffix = index == 0 ? "" : "-\(index)"
+            let reference = project.mainGroup.addFileReference { _ in
+                XPIF.FileReference(id: "\(id):source-ref\(suffix)", path: source.path, pathBase: .absolute)
+            }
+            return .init(id: "\(id):source\(suffix)", fileRef: reference)
         }
         var phases: [XPIF.BuildPhase] = [
-            .sources(.init(id: "\(id):sources", files: [
-                .init(id: "\(id):source", fileRef: sourceReference),
-            ])),
+            .sources(.init(id: "\(id):sources", files: sourceFiles)),
             .frameworks(.init(id: "\(id):frameworks", files: [
                 .init(id: "\(id):product", ref: .targetProduct(id: product.packageProduct.id)),
             ])),
@@ -142,6 +149,11 @@ struct SwiftPMBuildDescriber {
             settings[single: "CODE_SIGN_ENTITLEMENTS"] = URL(fileURLWithPath: entitlementsPath, relativeTo: root)
                 .standardizedFileURL.path
         }
+        // The bundle's Swift stub gets a module of its own, apart from the package module that
+        // usually shares the product's name.
+        let moduleName = "xtool_bundle_" + String(product.targetName.map { $0.isLetter || $0.isNumber ? $0 : "_" })
+        settings[single: "PRODUCT_MODULE_NAME"] = moduleName
+        settings[single: "SWIFT_VERSION"] = "5"
         settings[.SKIP_INSTALL] = product.isExtension ? "YES" : "NO"
         settings[.INSTALL_PATH] = "/"
         settings[.LD_RUNPATH_SEARCH_PATHS, .iOS] = ["$(inherited)", "@executable_path/Frameworks"]
