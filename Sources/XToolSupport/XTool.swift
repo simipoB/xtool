@@ -16,6 +16,9 @@ public enum XTool {
         if arguments == nil, let invokedAs = CommandLine.arguments.first {
             let name = URL(fileURLWithPath: invokedAs).lastPathComponent
             let rest = Array(CommandLine.arguments.dropFirst())
+            #if !os(macOS)
+            if name == "sed" { BSDSed.exec(rest) }
+            #endif
             if [XcodebuildCommand.configuration.commandName, XcrunCommand.configuration.commandName].contains(name) {
                 arguments = [name] + rest
             } else if EmulatedTools.liveValue.tools[name] != nil {
