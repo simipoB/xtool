@@ -32,8 +32,12 @@ struct ProjectBuildOperation {
             break
         case .requested, .running:
             throw Console.Error("Internal error: build operation did not complete")
-        case .aborted, .cancelled:
+        case .cancelled:
             throw CancellationError()
+        case .aborted:
+            // SwiftBuild aborts on a fatal error, not a user cancellation, so the command must fail.
+            d.out.print()
+            throw Console.Error("Build aborted after a fatal error")
         case .failed:
             d.out.print()
             throw Console.Error("Build failed")
