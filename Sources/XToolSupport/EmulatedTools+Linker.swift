@@ -21,7 +21,10 @@ struct LinkerTool: EmulatedTool {
         let linker = URL(fileURLWithPath: commandLine[0]).deletingLastPathComponent().appending(path: "ld64.lld")
         let base = URL(fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath, isDirectory: true)
         var arguments = Array(commandLine.dropFirst())
-        if let rewritten = try Self.keepingUnscatteredObjects(arguments, base: base) {
+        // Outside the output's folder, which is the app bundle when linking an app's executable.
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "xtool-ld-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        if let rewritten = try Self.keepingUnscatteredObjects(arguments, base: base, scratch: scratch) {
             arguments = rewritten
         }
         let result = try await Subprocess.run(
@@ -37,15 +40,11 @@ struct LinkerTool: EmulatedTool {
 
     /// The arguments with the objects that lack `MH_SUBSECTIONS_VIA_SYMBOLS` replaced by
     /// no-dead-strip copies, or nil when the link doesn't dead-strip or has no such object.
-    static func keepingUnscatteredObjects(_ original: [String], base: URL) throws -> [String]? {
+    /// The copies and the response file go in `copies`, which the caller removes after the link.
+    static func keepingUnscatteredObjects(_ original: [String], base: URL, scratch copies: URL) throws -> [String]? {
         let base = URL(fileURLWithPath: base.path, isDirectory: true)
         var arguments = try expandResponseFiles(original, base: base)
         guard arguments.contains("-dead_strip") else { return nil }
-        guard let outputIndex = arguments.firstIndex(of: "-o"), outputIndex + 1 < arguments.count else { return nil }
-        let output = URL(fileURLWithPath: arguments[outputIndex + 1], relativeTo: base)
-        let copies = output.deletingLastPathComponent()
-            .appending(path: ".\(output.lastPathComponent).xtool-ld", directoryHint: .isDirectory)
-        try? FileManager.default.removeItem(at: copies)
         var copied = 0
 
         func substitute(_ path: String) throws -> String? {

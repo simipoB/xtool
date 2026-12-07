@@ -40,11 +40,16 @@ private func sectionFlags(_ data: Data) -> [UInt32] {
     #expect(LinkerTool.MachO.isUnscatteredObject(plain))
     #expect(!LinkerTool.MachO.isUnscatteredObject(scattered))
 
+    let scratch = directory.appending(path: "scratch")
     // Without -dead_strip, nothing changes.
-    #expect(try LinkerTool.keepingUnscatteredObjects(["-o", "out/App", "main.o", "embed.o"], base: directory) == nil)
+    #expect(try LinkerTool.keepingUnscatteredObjects(
+        ["-o", "out/App", "main.o", "embed.o"], base: directory, scratch: scratch) == nil)
 
     let rewritten = try #require(try LinkerTool.keepingUnscatteredObjects(
-        ["-dead_strip", "-o", "App", "-filelist", "objects.list,\(directory.path)", plain.path], base: directory))
+        ["-dead_strip", "-o", "App.app/App", "-filelist", "objects.list,\(directory.path)", plain.path],
+        base: directory, scratch: scratch))
+    // Nothing is written beside the output (an app bundle's executable).
+    #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "App.app").path))
     #expect(rewritten.count == 1 && rewritten[0].hasPrefix("@"))
     let arguments = try LinkerTool.expandResponseFiles(rewritten, base: directory)
     let copies = arguments.filter { $0.hasSuffix("-embed.o") }
