@@ -2,64 +2,77 @@ import Foundation
 import Testing
 @testable import XAssetCatalog
 
-@Suite struct LZVNTests {
-    private func roundTrip(_ bytes: [UInt8]) throws {
-        let payload = LZVN.encode(Data(bytes))
-        let decoded = try #require(LZVN.decode(payload))
-        #expect(decoded == bytes)
+@Suite struct LZFSETests {
+    @Test func roundTrip() throws {
+        var bytes: [UInt8] = []
+        for y in 0..<300 {
+            for x in 0..<400 { bytes += [UInt8((x / 8) & 255), 40, UInt8(y & 255), 255] }
+        }
+        let stream = try #require(LZFSE.compress(Data(bytes)))
+        #expect(stream.count < bytes.count / 4)
+        #expect(LZFSE.decompress(stream, size: bytes.count) == Data(bytes))
     }
 
-    @Test func empty() throws { try roundTrip([]) }
-
-    @Test func short() throws { try roundTrip([1, 2, 3]) }
-
-    @Test func repeats() throws {
-        try roundTrip(Array(repeating: 7, count: 100_000))
-        try roundTrip((0..<50_000).map { UInt8($0 % 13) })
-    }
-
-    @Test func noisy() throws {
+    @Test func incompressibleFallsBackToRawBlock() {
         var rng = SystemRandomNumberGenerator()
-        let random = (0..<70_000).map { _ in UInt8.random(in: 0...255, using: &rng) }
-        try roundTrip(random)
-        // random data interleaved with long repeats far apart (distances near the 64 KiB limit)
-        try roundTrip(random[0..<30_000] + Array(repeating: 9, count: 500) + random[0..<40_000])
+        let random = Data((0..<10_000).map { _ in UInt8.random(in: 0...255, using: &rng) })
+        #expect(LZFSE.compress(random) == nil)
+        let stream = LZFSE.stream(random)
+        #expect(stream.prefix(4) == Data("bvx-".utf8))
+        #expect(LZFSE.decompress(stream, size: random.count) == random)
     }
+}
 
-    /// Writes sample streams for checking against Apple's decoder: XT_LZVN_DUMP=<dir> swift test.
-    @Test func dumpSamples() throws {
-        guard let dir = ProcessInfo.processInfo.environment["XT_LZVN_DUMP"] else { return }
+@Suite struct Deepmap2Tests {
+    /// Premultiplied BGRA test pixels: gradients, noise and translucent edges.
+    private func image(width: Int, height: Int) -> [UInt8] {
         var rng = SystemRandomNumberGenerator()
-        let noise = (0..<5000).map { _ in UInt8.random(in: 0...255, using: &rng) }
-        var gradient: [UInt8] = []
-        for y in 0..<374 {
-            for x in 0..<700 {
-                gradient += [UInt8((x + y) % 256), UInt8(y * 255 / 499), UInt8(x * 255 / 699), 255]
+        var pixels: [UInt8] = []
+        for y in 0..<height {
+            for x in 0..<width {
+                let alpha = x < width / 2 ? 255 : (x * 37 + y * 11) & 255
+                let noise = Int.random(in: 0...255, using: &rng)
+                let raw = [(x * 3) & 255, (y * 5) & 255, y % 7 == 0 ? noise : (x + y) & 255]
+                pixels += raw.map { UInt8($0 * alpha / 255) } + [UInt8(alpha)]
             }
         }
-        let cases: [(String, [UInt8])] = [
-            ("short-match", Array("abcabcabc".utf8)),
-            ("len10", Array("0123456789".utf8) + Array("0123456789".utf8)),
-            ("len11", Array(noise[0..<11] + noise[0..<11])),
-            ("len25", Array(noise[0..<25] + noise[0..<25])),
-            ("len300", Array(noise[0..<300] + noise[0..<300])),
-            ("run", Array(repeating: 5, count: 1000)),
-            ("dist3000", Array(noise[0..<3000] + noise[0..<20])),
-            ("dist60000", (0..<60000).map { UInt8($0 * 7 % 251) } + Array(repeating: 1, count: 5)),
-            ("gradient", gradient),
-        ]
-        for (name, bytes) in cases {
-            try Data(bytes).write(to: URL(fileURLWithPath: "\(dir)/\(name).raw"))
-            try LZVN.lzfseStream(Data(bytes)).write(to: URL(fileURLWithPath: "\(dir)/\(name).lzfse"))
+        return pixels
+    }
+
+    @Test func forwardTransformIsWithinOne() {
+        for alpha in [0, 1, 2, 77, 254, 255] {
+            for c0 in 0...alpha { for c2 in 0...alpha { for c1 in Set([0, c0, c2, alpha / 2, alpha]) {
+                let (y, a, b) = Deepmap2.forward(c0, c1, c2, alpha: alpha)
+                let out = [y - b + a, y + b, y - b - a]
+                for (got, want) in zip(out, [c0, c1, c2]) {
+                    #expect(abs(got - want) <= 1 && got >= 0 && got <= alpha)
+                }
+            } } }
         }
     }
 
-    @Test func compressesFlatPixels() {
-        let pixels = Data(Array(repeating: [0, 0, 255, 255] as [UInt8], count: 1024 * 1024).joined())
-        let stream = LZVN.lzfseStream(pixels)
-        #expect(stream.count < pixels.count / 50)
-        #expect(stream.prefix(4) == Data("bvxn".utf8))
-        #expect(stream.suffix(4) == Data("bvx$".utf8))
+    @Test(arguments: [(1, 1), (3, 5), (97, 61), (700, 500)])
+    func defaultRoundTrip(width: Int, height: Int) throws {
+        let pixels = image(width: width, height: height)
+        let blob = Deepmap2.encode(pixels, width: width, rows: height, mode: .automatic)
+        let decoded = try #require(Deepmap2.decode(blob))
+        #expect(decoded.pixels.count == pixels.count)
+        let worst = zip(decoded.pixels, pixels).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        #expect(worst <= 1)
+    }
+
+    @Test func losslessIsExact() throws {
+        let pixels = image(width: 130, height: 40)
+        let decoded = try #require(Deepmap2.decode(Deepmap2.encode(pixels, width: 130, rows: 40, mode: .lossless)))
+        #expect(decoded.pixels == pixels)
+    }
+
+    @Test func fewColorsUsePalette() throws {
+        let colors: [[UInt8]] = [[0, 0, 255, 255], [255, 255, 255, 255], [10, 20, 30, 128]]
+        let pixels = (0..<(300 * 200)).flatMap { colors[($0 / 7) % 3] }
+        let blob = Deepmap2.encode(pixels, width: 300, rows: 200, mode: .automatic)
+        #expect(blob[20] == 4)
+        #expect(try #require(Deepmap2.decode(blob)).pixels == pixels)
     }
 }
 

@@ -243,8 +243,12 @@ let package = Package(
             providers: [.apt(["zlib1g-dev"])]
         ),
         .target(
+            name: "CLZFSE",
+            exclude: ["LICENSE", "README.md"]
+        ),
+        .target(
             name: "XAssetCatalog",
-            dependencies: ["CXZlib"],
+            dependencies: ["CXZlib", "CLZFSE"],
             swiftSettings: swiftSettings,
         ),
         .testTarget(

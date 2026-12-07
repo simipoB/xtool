@@ -295,7 +295,8 @@ public struct AssetCatalogCompiler: Sendable {
         case "png":
             let bitmap = try PNG.decode(data)
             return bitmapRendition(bitmap, name: fileName, scale: image.traits.scale, flags: renderingFlags,
-                                   layout: CARLayout.image, key: key)
+                                   layout: CARLayout.image, key: key,
+                                   mode: set.compression == "lossless" ? .lossless : .automatic)
         case "jpg", "jpeg":
             guard let size = JPEG.size(of: data) else {
                 throw AssetCatalog.ParseError(description: "could not read JPEG dimensions")
@@ -318,7 +319,8 @@ public struct AssetCatalogCompiler: Sendable {
     }
 
     private func bitmapRendition(
-        _ bitmap: RGBAImage, name: String, scale: Int, flags: UInt32, layout: UInt16, key: [CARAttribute: UInt16]
+        _ bitmap: RGBAImage, name: String, scale: Int, flags: UInt32, layout: UInt16, key: [CARAttribute: UInt16],
+        mode: Deepmap2.Mode = .automatic
     ) -> CARRendition {
         var header = CSIHeader(layout: layout, name: name)
         header.flags = flags
@@ -327,43 +329,32 @@ public struct AssetCatalogCompiler: Sendable {
         header.scale100 = UInt32(scale * 100)
         header.pixelFormat = CARPixelFormat.argb
         header.colorSpace = 1
-        // CoreUI expects rows padded to 32 bytes (as actool writes them); chunked decoding
-        // places chunks at row * bytesPerRow and garbles unpadded multi-chunk images.
+        // CoreUI expects bytesPerRow padded to 32 bytes, as actool writes it; the encoded rows are tight.
         let rowBytes = bitmap.width * 4
         let bytesPerRow = (rowBytes + 31) & ~31
-        var pixels = bitmap.premultipliedBGRA()
-        if bytesPerRow != rowBytes {
-            var padded = Data(capacity: bytesPerRow * bitmap.height)
-            let pad = Data(count: bytesPerRow - rowBytes)
-            for y in 0..<bitmap.height {
-                padded.append(pixels[(y * rowBytes)..<((y + 1) * rowBytes)])
-                padded.append(pad)
-            }
-            pixels = padded
-        }
-        // Rows compressed as LZFSE streams (LZVN blocks). CoreUI stops partway through large
-        // LZVN-compressed chunks (around 400-800 KB of output), so keep chunks to 256 KB of pixels.
-        let rowsPerChunk = max(1, (256 * 1024) / bytesPerRow)
+        let pixels = [UInt8](bitmap.premultipliedBGRA())
+        // deepmap2 blobs in chunks of up to 4 MiB of pixels, as actool writes them.
+        let rowsPerChunk = max(1, (4 << 20) / rowBytes)
         var chunks: [Data] = []
         var row = 0
         while row < bitmap.height {
             let rows = min(rowsPerChunk, bitmap.height - row)
-            let slice = pixels[(row * bytesPerRow)..<((row + rows) * bytesPerRow)]
-            let stream = LZVN.lzfseStream(Data(slice))
+            let slice = Array(pixels[(row * rowBytes)..<((row + rows) * rowBytes)])
+            let blob = Deepmap2.encode(slice, width: bitmap.width, rows: rows, mode: mode)
             var chunk = Data()
             chunk.appendFourCC("KCBC")
             chunk.appendLE(UInt32(0))
             chunk.appendLE(UInt32(0))
             chunk.appendLE(UInt32(rows))
-            chunk.appendLE(UInt32(stream.count))
-            chunk.append(stream)
+            chunk.appendLE(UInt32(blob.count))
+            chunk.append(blob)
             chunks.append(chunk)
             row += rows
         }
         var payload = Data()
         payload.appendFourCC("MLEC")
         payload.appendLE(UInt32(1 | (bitmap.isOpaque ? 2 : 0)))
-        payload.appendLE(UInt32(4))  // lzfse
+        payload.appendLE(UInt32(11))  // deepmap2
         payload.appendLE(UInt32(chunks.count))
         for chunk in chunks { payload.append(chunk) }
         return CARRendition(key: key, header: header,

@@ -58,6 +58,8 @@ public struct AssetCatalog: Sendable {
         public enum RenderingIntent: Sendable { case automatic, template, original }
         public var images: [ImageEntry]
         public var renderingIntent: RenderingIntent
+        /// `compression-type` from Contents.json ("lossless", "automatic", ...), if set.
+        public var compression: String?
     }
 
     public struct ImageEntry: Sendable {
@@ -210,7 +212,8 @@ public struct AssetCatalog: Sendable {
             guard let filename = entry["filename"] as? String else { return nil }
             return ImageEntry(file: dir.appendingPathComponent(filename), traits: traits(entry))
         }
-        return ImageSet(images: images, renderingIntent: intent)
+        return ImageSet(images: images, renderingIntent: intent,
+                        compression: properties["compression-type"] as? String)
     }
 
     private static func parseColorSet(_ dir: URL) throws -> [ColorEntry] {
