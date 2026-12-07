@@ -327,20 +327,29 @@ public struct AssetCatalogCompiler: Sendable {
         header.scale100 = UInt32(scale * 100)
         header.pixelFormat = CARPixelFormat.argb
         header.colorSpace = 1
-        let bytesPerRow = bitmap.width * 4
-        let pixels = bitmap.premultipliedBGRA()
-        // Uncompressed rows wrapped as LZFSE "raw" blocks, in chunks of about 1 MiB.
-        let rowsPerChunk = max(1, (1 << 20) / max(bytesPerRow, 1))
+        // CoreUI expects rows padded to 32 bytes (as actool writes them); chunked decoding
+        // places chunks at row * bytesPerRow and garbles unpadded multi-chunk images.
+        let rowBytes = bitmap.width * 4
+        let bytesPerRow = (rowBytes + 31) & ~31
+        var pixels = bitmap.premultipliedBGRA()
+        if bytesPerRow != rowBytes {
+            var padded = Data(capacity: bytesPerRow * bitmap.height)
+            let pad = Data(count: bytesPerRow - rowBytes)
+            for y in 0..<bitmap.height {
+                padded.append(pixels[(y * rowBytes)..<((y + 1) * rowBytes)])
+                padded.append(pad)
+            }
+            pixels = padded
+        }
+        // Rows compressed as LZFSE streams (LZVN blocks). CoreUI stops partway through large
+        // LZVN-compressed chunks (around 400-800 KB of output), so keep chunks to 256 KB of pixels.
+        let rowsPerChunk = max(1, (256 * 1024) / bytesPerRow)
         var chunks: [Data] = []
         var row = 0
         while row < bitmap.height {
             let rows = min(rowsPerChunk, bitmap.height - row)
             let slice = pixels[(row * bytesPerRow)..<((row + rows) * bytesPerRow)]
-            var stream = Data()
-            stream.appendFourCC("bvx-")
-            stream.appendLE(UInt32(slice.count))
-            stream.append(slice)
-            stream.appendFourCC("bvx$")
+            let stream = LZVN.lzfseStream(Data(slice))
             var chunk = Data()
             chunk.appendFourCC("KCBC")
             chunk.appendLE(UInt32(0))

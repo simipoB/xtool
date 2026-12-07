@@ -247,6 +247,11 @@ let package = Package(
             dependencies: ["CXZlib"],
             swiftSettings: swiftSettings,
         ),
+        .testTarget(
+            name: "XAssetCatalogTests",
+            dependencies: ["XAssetCatalog"],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "XToolSupport",
             dependencies: [
