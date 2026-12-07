@@ -308,6 +308,40 @@ struct CodesignToolTests {
         }
     }
 
+    @Test func displaysEntitlementsAndFailsWithoutThem() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appending(path: "App.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Executable"], format: .xml, options: 0)
+            .write(to: app.appending(path: "Info.plist"))
+        let path = app.appending(path: "Executable")
+        try machO().write(to: path)
+        func display(_ target: String) async throws -> (Int32, Data) {
+            let result = try await CodesignTool().execute(
+                commandLine: ["codesign", "-d", "--entitlements", "-", target], workingDirectory: root.path, environment: [:]
+            )
+            guard case .result(.exit(let status), let stdout, _) = result else { throw CancellationError() }
+            return (status, stdout)
+        }
+        // Unsigned: an error, as codesign gives.
+        #expect(try await display("App.app/Executable").0 != 0)
+
+        try PropertyListSerialization.data(fromPropertyList: ["get-task-allow": true], format: .xml, options: 0)
+            .write(to: root.appending(path: "e.plist"))
+        try await sign(["--entitlements", "e.plist", "App.app/Executable"], in: root)
+        for target in ["App.app/Executable", "App.app"] {
+            let (status, stdout) = try await display(target)
+            #expect(status == 0)
+            let value = try PropertyListSerialization.propertyList(from: stdout, format: nil) as? [String: Bool]
+            expectNoDifference(value, ["get-task-allow": true])
+        }
+        // The file isn't changed by displaying it.
+        let signed = try Data(contentsOf: path)
+        _ = try await display("App.app")
+        expectNoDifference(try Data(contentsOf: path), signed)
+    }
+
     private func sign(_ arguments: [String], in directory: URL) async throws {
         let result = try await CodesignTool().execute(
             commandLine: ["codesign", "--force", "--sign", "-", "--timestamp=none"] + arguments,

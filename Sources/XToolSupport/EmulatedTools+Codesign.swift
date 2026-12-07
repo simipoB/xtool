@@ -15,11 +15,44 @@ struct CodesignTool: EmulatedTool {
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
         do {
+            if let display = try await displayEntitlements(commandLine: commandLine, workingDirectory: workingDirectory) {
+                return display
+            }
             try await execute(commandLine: commandLine, workingDirectory: workingDirectory)
             return .result(status: .exit(0), stdout: Data(), stderr: Data())
         } catch {
             return .result(status: .exit(1), stdout: Data(), stderr: Data("codesign: \(error)\n".utf8))
         }
+    }
+
+    /// `codesign -d --entitlements - [--xml] FILE` (also `:-`): prints the signature's XML entitlements, and
+    /// fails when the file has no signature or no entitlements. Nil for every other command line.
+    private func displayEntitlements(commandLine: [String], workingDirectory: String?) async throws -> EmulatedToolResult? {
+        var arguments = Array(commandLine.dropFirst())
+        guard let displayIndex = arguments.firstIndex(where: { $0 == "-d" || $0 == "--display" }),
+              let entIndex = arguments.firstIndex(of: "--entitlements"), entIndex + 1 < arguments.count,
+              ["-", ":-"].contains(arguments[entIndex + 1])
+        else { return nil }
+        arguments.removeSubrange(entIndex...(entIndex + 1))
+        arguments.remove(at: arguments.firstIndex(where: { $0 == "-d" || $0 == "--display" }) ?? displayIndex)
+        arguments.removeAll { $0 == "--xml" || $0 == "-v" || $0 == "--verbose" }
+        guard arguments.count == 1, !arguments[0].hasPrefix("-") else { return nil }
+        let directory = URL(fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath, isDirectory: true)
+        var url = URL(fileURLWithPath: arguments[0], relativeTo: directory).standardizedFileURL
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            // A bundle: its main executable.
+            let info = url.appending(path: "Info.plist")
+            guard let plist = try? PropertyListSerialization.propertyList(from: Data(contentsOf: info), format: nil) as? [String: Any],
+                  let executable = plist["CFBundleExecutable"] as? String
+            else { throw Console.Error("\(url.path): bundle format unrecognized") }
+            url = url.appending(path: executable)
+        }
+        let stderr = Data("Executable=\(url.path)\n".utf8)
+        guard let xml = try await signer.analyze(executable: url) else {
+            return .result(status: .exit(1), stdout: Data(), stderr: stderr + Data("codesign: no entitlements in the signature\n".utf8))
+        }
+        return .result(status: .exit(0), stdout: xml, stderr: stderr)
     }
 
     private func execute(commandLine: [String], workingDirectory: String?) async throws {
