@@ -7,6 +7,8 @@ struct BuildDescription {
     var configuration: BuildConfiguration
     var triple: String
     var hotReloadable = false
+    /// Settings given on the command line (`KEY=VALUE`), as xcodebuild takes them.
+    var settingOverrides: [String: String] = [:]
 
     struct TargetSelection {
         var application: XPIF.GUID

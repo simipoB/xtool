@@ -132,7 +132,13 @@ public actor BuildCoordinator {
         let bin = "\(bundle)/toolset/bin"
         overrides["PBXCP_BITCODE_STRIP_TOOL[__destination_platform=YES]"] = "\(bin)/bitcode_strip"
         overrides["ALTERNATE_LINKER[__destination_platform=YES]"] = "lld"
-        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(bin)/ld64.lld"
+        // lld through LinkerTool, which keeps what ld64 keeps when dead stripping. SDKs made
+        // before the proxy existed get its link here.
+        let linkerProxy = "\(bin)/\(LinkerTool.proxyName)"
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: linkerProxy)) == nil {
+            try? FileManager.default.createSymbolicLink(atPath: linkerProxy, withDestinationPath: "xtool-emulate-tool")
+        }
+        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = linkerProxy
         overrides["AR[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         overrides["LIBTOOL[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         let developerDir = sessionManager.darwinSDK.developerDirectory.path
@@ -174,6 +180,14 @@ public actor BuildCoordinator {
             overridesTable.set(value: value, for: key)
         }
         parameters.overrides.synthesized = overridesTable
+        if !description.settingOverrides.isEmpty {
+            // The user's settings, at xcodebuild's command-line level: above the project and xtool's own.
+            var commandLine = SWBSettingsTable()
+            for (key, value) in description.settingOverrides {
+                commandLine.set(value: value, for: key)
+            }
+            parameters.overrides.commandLine = commandLine
+        }
 
         var request = SWBBuildRequest()
         request.parameters = parameters

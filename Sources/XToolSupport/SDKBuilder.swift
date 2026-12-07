@@ -90,6 +90,7 @@ struct SDKBuilder {
     static let toolsToEmulate = [
         "strip",
         "bitcode_strip",
+        LinkerTool.proxyName,
     ]
 
     static var currentSDKVersion: String {

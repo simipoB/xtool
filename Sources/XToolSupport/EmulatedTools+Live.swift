@@ -23,6 +23,7 @@ extension EmulatedTools: DependencyKey {
             ActoolTool(),
             XCStringsTool(),
             AppIntentsMetadataTool(),
+            LinkerTool(),
         ]
         #endif
         return tools

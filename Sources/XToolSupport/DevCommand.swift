@@ -28,6 +28,15 @@ struct PackOperation {
         )
         var disableSandbox = false
 
+        @Argument(
+            help: ArgumentHelp(
+                "Build settings to override, as with xcodebuild",
+                discussion: "For example CODE_SIGNING_ALLOWED=NO MY_FLAG=YES. They take precedence over the project's settings.",
+                valueName: "setting=value"
+            )
+        )
+        var settings: [String] = []
+
         init() {}
 
         // this is load bearing: synthesized init doesn't work with ArgumentParser
@@ -41,6 +50,19 @@ struct PackOperation {
             self.verbose = verbose
             self.scheme = scheme
             self.disableSandbox = disableSandbox
+        }
+
+        mutating func validate() throws {
+            for setting in settings where setting.firstIndex(of: "=").map({ $0 == setting.startIndex }) ?? true {
+                throw ValidationError("Build settings are KEY=VALUE, got '\(setting)'")
+            }
+        }
+
+        var settingOverrides: [String: String] {
+            Dictionary(settings.map { setting in
+                let equals = setting.firstIndex(of: "=")!
+                return (String(setting[..<equals]), String(setting[setting.index(after: equals)...]))
+            }, uniquingKeysWith: { _, last in last })
         }
     }
 
@@ -75,6 +97,7 @@ struct PackOperation {
             )
         }
         description.hotReloadable = hotReloadable
+        description.settingOverrides = buildOptions.settingOverrides
         let coordinator = try await BuildCoordinator(description: description)
         defer { await coordinator.close() }
         let result = try await ProjectBuildOperation(
