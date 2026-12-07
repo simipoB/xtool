@@ -91,6 +91,10 @@ struct SDKBuilder {
         "strip",
         "bitcode_strip",
         LinkerTool.proxyName,
+        // for build phase scripts
+        "sips",
+        "PlistBuddy",
+        "xattr",
     ]
 
     static var currentSDKVersion: String {

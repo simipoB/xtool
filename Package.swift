@@ -247,8 +247,11 @@ let package = Package(
             exclude: ["LICENSE", "README.md"]
         ),
         .target(
+            name: "CSTBImage"
+        ),
+        .target(
             name: "XAssetCatalog",
-            dependencies: ["CXZlib", "CLZFSE"],
+            dependencies: ["CXZlib", "CLZFSE", "CSTBImage"],
             swiftSettings: swiftSettings,
         ),
         .testTarget(

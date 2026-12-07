@@ -107,15 +107,20 @@ public actor BuildCoordinator {
             overrides[setting] = version
         }
 
-        switch description.configuration {
-        case .debug:
-            parameters.configurationName = "Debug"
+        if let layout = description.xcodebuildLayout {
+            parameters.configurationName = layout.configurationName
             parameters.action = "build"
-        case .release:
-            parameters.configurationName = "Release"
-            parameters.action = "install"
-            overrides["DSTROOT"] = xtoolDir.appending(path: ".xtool-tmp/Install/\(description.triple)").path
-            overrides["INSTALL_PATH"] = "/"
+        } else {
+            switch description.configuration {
+            case .debug:
+                parameters.configurationName = "Debug"
+                parameters.action = "build"
+            case .release:
+                parameters.configurationName = "Release"
+                parameters.action = "install"
+                overrides["DSTROOT"] = xtoolDir.appending(path: ".xtool-tmp/Install/\(description.triple)").path
+                overrides["INSTALL_PATH"] = "/"
+            }
         }
 
         #if !os(macOS)
@@ -132,13 +137,15 @@ public actor BuildCoordinator {
         let bin = "\(bundle)/toolset/bin"
         overrides["PBXCP_BITCODE_STRIP_TOOL[__destination_platform=YES]"] = "\(bin)/bitcode_strip"
         overrides["ALTERNATE_LINKER[__destination_platform=YES]"] = "lld"
-        // lld through LinkerTool, which keeps what ld64 keeps when dead stripping. SDKs made
-        // before the proxy existed get its link here.
-        let linkerProxy = "\(bin)/\(LinkerTool.proxyName)"
-        if (try? FileManager.default.destinationOfSymbolicLink(atPath: linkerProxy)) == nil {
-            try? FileManager.default.createSymbolicLink(atPath: linkerProxy, withDestinationPath: "xtool-emulate-tool")
+        // SDKs made before an emulated tool was added get its link here.
+        for tool in SDKBuilder.toolsToEmulate {
+            let link = "\(bin)/\(tool)"
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == nil {
+                try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "xtool-emulate-tool")
+            }
         }
-        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = linkerProxy
+        // lld through LinkerTool, which keeps what ld64 keeps when dead stripping.
+        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(bin)/\(LinkerTool.proxyName)"
         overrides["AR[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         overrides["LIBTOOL[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         let developerDir = sessionManager.darwinSDK.developerDirectory.path
@@ -195,7 +202,11 @@ public actor BuildCoordinator {
         request.configuredTargets = description.targetSelection?.buildTargets.map {
             SWBConfiguredTarget(guid: $0.value)
         } ?? []
-        request.setDerivedDataPath(xtoolDir.appending(path: ".xtool-tmp/DerivedData"))
+        if let layout = description.xcodebuildLayout {
+            request.setDerivedDataPath(layout.derivedData, buildFolder: "Build")
+        } else {
+            request.setDerivedDataPath(xtoolDir.appending(path: ".xtool-tmp/DerivedData"))
+        }
         return request
     }
 
@@ -367,11 +378,13 @@ public actor BuildCoordinator {
 }
 
 extension SWBBuildRequest {
-    fileprivate mutating func setDerivedDataPath(_ derivedDataPath: URL) {
+    /// `buildFolder` is where the products and intermediates go inside the derived data: Xcode's is `Build`.
+    fileprivate mutating func setDerivedDataPath(_ derivedDataPath: URL, buildFolder: String? = nil) {
+        let build = buildFolder.map { derivedDataPath.appendingPathComponent($0) } ?? derivedDataPath
         let arenaInfo = SWBArenaInfo(
             derivedDataPath: derivedDataPath.path,
-            buildProductsPath: derivedDataPath.appendingPathComponent("Products").path,
-            buildIntermediatesPath: derivedDataPath.appendingPathComponent("Intermediates.noindex").path,
+            buildProductsPath: build.appendingPathComponent("Products").path,
+            buildIntermediatesPath: build.appendingPathComponent("Intermediates.noindex").path,
             pchPath: derivedDataPath.path,
             indexRegularBuildProductsPath: nil,
             indexRegularBuildIntermediatesPath: nil,

@@ -10,6 +10,15 @@ struct BuildDescription {
     /// Settings given on the command line (`KEY=VALUE`), as xcodebuild takes them.
     var settingOverrides: [String: String] = [:]
 
+    /// Builds as `xcodebuild build` does: the named configuration, built in place in Xcode's derived
+    /// data layout (`Build/Products/<configuration>-<platform>`), rather than installed for xtool.
+    struct XcodebuildLayout {
+        var configurationName: String
+        var derivedData: URL
+    }
+
+    var xcodebuildLayout: XcodebuildLayout?
+
     struct TargetSelection {
         var application: XPIF.GUID
         var buildTargets: [XPIF.GUID]

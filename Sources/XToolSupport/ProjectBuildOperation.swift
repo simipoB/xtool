@@ -11,6 +11,9 @@ struct ProjectBuildResult: Sendable {
 struct ProjectBuildOperation {
     let buildCoordinator: BuildCoordinator
     let verbose: Bool
+    /// As `xcodebuild build`: the product stays where it was built, and the output is plain lines
+    /// (no progress bar), for a log file.
+    var inPlace = false
 
     func run() async throws -> ProjectBuildResult {
         let (_, bundleID, installedProduct) = try await buildCoordinator.mainProductDetails()
@@ -45,6 +48,10 @@ struct ProjectBuildOperation {
 
         Signposter.track("Build completed")
 
+        if inPlace {
+            return ProjectBuildResult(url: installedProduct, bundleID: bundleID)
+        }
+
         let xtoolDir = URL(filePath: "xtool").absoluteURL
         let output = xtoolDir.appending(path: installedProduct.lastPathComponent)
         let staging = xtoolDir.appending(path: ".xtool-tmp/copy-stage")
@@ -75,6 +82,7 @@ struct ProjectBuildOperation {
                 \(diagnostic.message)
                 """)
             case .didUpdateProgress(let progress):
+                guard !inPlace else { return }
                 printProgress(
                     progress.percentComplete,
                     targetName: progress.targetName ?? "Building",

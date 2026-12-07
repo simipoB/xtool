@@ -24,6 +24,9 @@ extension EmulatedTools: DependencyKey {
             XCStringsTool(),
             AppIntentsMetadataTool(),
             LinkerTool(),
+            SipsTool(),
+            PlistBuddyTool(),
+            XattrTool(),
         ]
         #endif
         return tools

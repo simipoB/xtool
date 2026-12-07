@@ -10,6 +10,18 @@ public enum XTool {
     public static func run(arguments: [String]? = nil) async throws {
         configureLogging()
         TemporaryDirectory.prepare()
+        var arguments = arguments
+        // Started through a link named after a command it stands in for: xcodebuild, or one of the
+        // emulated tools (codesign, sips, PlistBuddy, ...), for build scripts outside a build.
+        if arguments == nil, let invokedAs = CommandLine.arguments.first {
+            let name = URL(fileURLWithPath: invokedAs).lastPathComponent
+            let rest = Array(CommandLine.arguments.dropFirst())
+            if name == XcodebuildCommand.configuration.commandName {
+                arguments = [name] + rest
+            } else if EmulatedTools.liveValue.tools[name] != nil {
+                arguments = [EmulateToolCommand.configuration.commandName!, invokedAs] + rest
+            }
+        }
         await XToolCommand.cancellableMain(arguments)
     }
 }
@@ -38,6 +50,8 @@ private struct XToolCommand: AsyncParsableCommand {
                     NewCommand.self,
                     DevCommand.self,
                     DSCommand.self,
+                    XcodebuildCommand.self,
+                    MacToolsCommand.self,
                 ]
             ),
             CommandGroup(
