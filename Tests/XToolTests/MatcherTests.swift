@@ -50,3 +50,13 @@ extension SDKEntry {
     #expect(!s.matches(["Root", "BeforeWildcard", "Blah", "NotAfterWildcard"]))
     #expect(!s.matches(["Root", "BeforeWildcard", "Blah", "NotAfterWildcard", "Suffix"]))
 }
+
+@Test func testSDKKeepsXcodeVersion() {
+    let s = SDKEntry.wanted
+    #expect(s.matches(["Contents", "version.plist"]))
+    #expect(s.matches(["Contents", "Developer", "Platforms", "iPhoneOS.platform", "Developer", "SDKs", "iPhoneOS.sdk"]))
+    #expect(s.matches(["Contents", "Developer", "Toolchains", "XcodeDefault.xctoolchain", "usr", "lib", "swift"]))
+    #expect(!s.matches(["Contents", "Info.plist"]))
+    #expect(!s.matches(["Contents", "Applications", "Simulator.app"]))
+    #expect(!s.matches(["Contents", "Developer", "Platforms", "WatchOS.platform"]))
+}

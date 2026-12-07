@@ -135,6 +135,17 @@ public actor BuildCoordinator {
         overrides["AR[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         overrides["LIBTOOL[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         let developerDir = sessionManager.darwinSDK.developerDirectory.path
+        // SwiftBuild runs in Swift-toolchain mode here, which reports Xcode 99.99.99 (99T999):
+        // use the SDK's real Xcode version, as Xcode writes it into Info.plist (DTXcode,
+        // DTXcodeBuild) and passes it to tools.
+        if let xcode = XcodeVersion(developerDirectory: sessionManager.darwinSDK.developerDirectory) {
+            overrides["XCODE_PRODUCT_BUILD_VERSION"] = xcode.build
+            overrides["XCODE_VERSION_ACTUAL"] = xcode.actual
+            overrides["XCODE_VERSION_MAJOR"] = xcode.major
+            overrides["XCODE_VERSION_MINOR"] = xcode.minor
+        }
+        // Xcode's platform build (DTPlatformBuild) is the SDK build.
+        overrides["PLATFORM_PRODUCT_BUILD_VERSION"] = "$(SDK_PRODUCT_BUILD_VERSION)"
         let swiftResourceDir = "\(developerDir)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
         overrides["SWIFT_RESOURCE_DIR[__destination_platform=YES]"] = swiftResourceDir
         overrides["SWIFT_LIBRARY_PATH[__destination_platform=YES]"] = "\(swiftResourceDir)/$(PLATFORM_NAME)"

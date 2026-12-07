@@ -578,7 +578,13 @@ struct SDKEntry {
         return parts.dropFirst().reduce(SDKEntry(parts.first!, values)) { SDKEntry($1, [$0]) }
     }
 
-    static let wanted = E("Contents/Developer", [
+    static let wanted = E("Contents", [
+        // Xcode's version and build number, for DTXcode / DTXcodeBuild and tool versions.
+        E("version.plist"),
+        developer,
+    ])
+
+    private static let developer = E("Developer", [
         E("Toolchains/XcodeDefault.xctoolchain/usr/lib", [
             E("swift"),
             E("swift_static"),
