@@ -49,6 +49,18 @@ import UIKit
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         check(bundled == "Hello from Xcode!\n", "plain resource message.txt")
 
+        // String Catalog (Localizable.xcstrings), compiled to .strings/.stringsdict per language.
+        let greeting = NSLocalizedString("greeting", comment: "")
+        check(greeting == "Hello", "catalog string greeting = Hello (got \(greeting))")
+        let apples = String.localizedStringWithFormat(NSLocalizedString("%lld apples", comment: ""), 1)
+        check(apples == "1 apple", "catalog plural one = 1 apple (got \(apples))")
+        let german = Bundle.main.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:))
+        let hallo = german?.localizedString(forKey: "greeting", value: nil, table: nil)
+        check(hallo == "Hallo", "German greeting = Hallo (got \(String(describing: hallo)))")
+        let äpfel = german.map { String(format: $0.localizedString(forKey: "%lld apples", value: nil, table: nil),
+                                        locale: Locale(identifier: "de"), 3) }
+        check(äpfel == "3 Äpfel", "German plural other = 3 Äpfel (got \(String(describing: äpfel)))")
+
         if failures.isEmpty {
             print("[assets] ALL PASSED")
             Example.pass()

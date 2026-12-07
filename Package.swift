@@ -257,9 +257,19 @@ let package = Package(
             swiftSettings: swiftSettings,
         ),
         .target(
+            name: "XStringCatalog",
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(
+            name: "XStringCatalogTests",
+            dependencies: ["XStringCatalog"],
+            swiftSettings: swiftSettings,
+        ),
+        .target(
             name: "XToolSupport",
             dependencies: [
                 "XAssetCatalog",
+                "XStringCatalog",
                 "XPIF",
                 "XcodePIFConversion",
                 "XcodeProjects",

@@ -21,6 +21,7 @@ extension EmulatedTools: DependencyKey {
             CodesignTool(),
             DerqTool(),
             ActoolTool(),
+            XCStringsTool(),
         ]
         #endif
         return tools

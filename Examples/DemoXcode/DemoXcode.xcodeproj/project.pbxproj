@@ -10,12 +10,14 @@
         A10000000000000000000002 /* ExampleSupport in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000001 /* ExampleSupport */; };
         A10000000000000000000003 /* message.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* message.txt */; };
         A10000000000000000000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* Assets.xcassets */; };
+        A1000000000000000000000A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
         A20000000000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
         A20000000000000000000003 /* message.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = message.txt; sourceTree = "<group>"; };
         A20000000000000000000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        A2000000000000000000000A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
         A20000000000000000000004 /* DemoXcode.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DemoXcode.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -46,7 +48,7 @@
         };
         A40000000000000000000003 /* Resources */ = {
             isa = PBXGroup;
-            children = (A20000000000000000000003 /* message.txt */, A20000000000000000000009 /* Assets.xcassets */);
+            children = (A20000000000000000000003 /* message.txt */, A20000000000000000000009 /* Assets.xcassets */, A2000000000000000000000A /* Localizable.xcstrings */);
             path = Resources;
             sourceTree = "<group>";
         };
@@ -85,7 +87,7 @@
             compatibilityVersion = "Xcode 14.0";
             developmentRegion = en;
             hasScannedForEncodings = 0;
-            knownRegions = (en, Base);
+            knownRegions = (en, de, Base);
             mainGroup = A40000000000000000000001;
             packageReferences = (AB0000000000000000000001 /* XCLocalSwiftPackageReference "../ExampleSupport" */);
             productRefGroup = A40000000000000000000005 /* Products */;
@@ -99,7 +101,7 @@
         A60000000000000000000001 /* Resources */ = {
             isa = PBXResourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (A10000000000000000000003 /* message.txt in Resources */, A10000000000000000000009 /* Assets.xcassets in Resources */);
+            files = (A10000000000000000000003 /* message.txt in Resources */, A10000000000000000000009 /* Assets.xcassets in Resources */, A1000000000000000000000A /* Localizable.xcstrings in Resources */);
             runOnlyForDeploymentPostprocessing = 0;
         };
 /* End PBXResourcesBuildPhase section */
