@@ -1,0 +1,68 @@
+{
+  "source" : "\/src\/Intents.swift",
+  "tables" : {
+    "AppShortcuts" : [
+      {
+        "appShortcutMetadata" : [
+          {
+            "actionIdentifier" : "SayHelloIntent",
+            "index" : 0,
+            "parameterDisplayRepresentations" : {
+
+            },
+            "parameterTypes" : {
+
+            },
+            "title" : "Say Hello"
+          }
+        ],
+        "key" : "Say hello with ${applicationName}",
+        "location" : {
+          "startingColumn" : 0,
+          "startingLine" : 95
+        },
+        "values" : [
+          "Say hello with ${applicationName}"
+        ]
+      },
+      {
+        "appShortcutMetadata" : [
+          {
+            "actionIdentifier" : "OpenBookIntent",
+            "index" : 1,
+            "parameterDisplayRepresentations" : {
+              "BookEntity" : [
+                "Book"
+              ]
+            },
+            "parameterTypes" : {
+              "book" : "BookEntity"
+            },
+            "title" : "Open Book"
+          }
+        ],
+        "key" : "Open ${book} in ${applicationName}",
+        "location" : {
+          "startingColumn" : 0,
+          "startingLine" : 95
+        },
+        "values" : [
+          "Open ${book} in ${applicationName}",
+          "Read with ${applicationName}"
+        ]
+      }
+    ],
+    "Localizable" : [
+      {
+        "key" : "Large ${size}"
+      },
+      {
+        "key" : "Small ${size}"
+      },
+      {
+        "key" : "Use ${count} items with ${color}"
+      }
+    ]
+  },
+  "version" : 2
+}

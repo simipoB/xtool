@@ -120,8 +120,9 @@ public actor BuildCoordinator {
 
         #if !os(macOS)
         let bundle = sessionManager.darwinSDK.bundle.path
-        // we don't have appintentsmetadataprocessor yet
-        overrides["LM_SKIP_METADATA_EXTRACTION"] = "1"
+        // App Intents metadata comes from our appintentsmetadataprocessor, but there is no
+        // appintentsnltrainingprocessor yet: App Shortcuts match their exact phrases only.
+        overrides["APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING"] = "NO"
         // Our toolset doesn't yet include the tapi tool
         overrides["EAGER_LINKING"] = "NO"
         overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"

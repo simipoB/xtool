@@ -266,10 +266,21 @@ let package = Package(
             swiftSettings: swiftSettings,
         ),
         .target(
+            name: "XAppIntents",
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(
+            name: "XAppIntentsTests",
+            dependencies: ["XAppIntents"],
+            resources: [.copy("Fixtures")],
+            swiftSettings: swiftSettings,
+        ),
+        .target(
             name: "XToolSupport",
             dependencies: [
                 "XAssetCatalog",
                 "XStringCatalog",
+                "XAppIntents",
                 "XPIF",
                 "XcodePIFConversion",
                 "XcodeProjects",
