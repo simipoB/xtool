@@ -28,13 +28,32 @@ struct MetalToolchainInstallCommand: AsyncParsableCommand {
         """,
         completion: .file(extensions: ["exe"]),
     )
-    var installerPath: String
+    var installerPath: String?
+
+    @Option(
+        help: ArgumentHelp(
+            "Copy an installed Metal Developer Tools folder instead of running the installer",
+            discussion: "Such as /mnt/c/Program Files/Metal Developer Tools, from Windows",
+        ),
+        completion: .directory,
+    )
+    var fromDirectory: String?
+
+    func validate() throws {
+        guard (installerPath == nil) != (fromDirectory == nil) else {
+            throw ValidationError("Give the installer's path or --from-directory")
+        }
+    }
 
     func run() async throws {
         #if os(macOS)
         d.out.print("This command is not supported on macOS, use `xcodebuild -downloadComponent metalToolchain`")
         #else
-        try await MetalToolchainManager.shared.install(installerPath: installerPath)
+        if let fromDirectory {
+            try await MetalToolchainManager.shared.install(fromDirectory: fromDirectory)
+        } else if let installerPath {
+            try await MetalToolchainManager.shared.install(installerPath: installerPath)
+        }
         #endif
     }
 }
@@ -88,8 +107,29 @@ struct MetalToolchainManager {
 
     private init() {}
 
-    #if os(macOS)
+    /// The Metal toolchain's command-line tools besides `metal`, as `xcrun` runs them.
+    static let toolNames: Set<String> = [
+        "metal", "metallib", "metal-tt", "metal-pack", "metal-ar", "metal-as", "metal-config", "metal-dsymutil",
+        "metal-libtool", "metal-link", "metal-lipo", "metal-lld", "metal-nm", "metal-objcopy", "metal-objdump",
+        "metal-opt", "metal-package", "metal-ranlib", "metal-readobj", "metal-size", "metal-source", "metal-strip",
+        "metal-vtool",
+    ]
+
     func metalCommand(
+        _ arguments: [String],
+        environment: Environment = .inherit,
+        workingDirectory: FilePath? = nil,
+        skipInstallCheck: Bool = false,
+    ) async throws -> Subprocess.Configuration {
+        try await toolCommand(
+            "metal", arguments, environment: environment, workingDirectory: workingDirectory,
+            skipInstallCheck: skipInstallCheck,
+        )
+    }
+
+    #if os(macOS)
+    func toolCommand(
+        _ tool: String,
         _ arguments: [String],
         environment: Environment = .inherit,
         workingDirectory: FilePath? = nil,
@@ -100,7 +140,7 @@ struct MetalToolchainManager {
         // isn't installed, this points to a stub in XcodeDefault.xctoolchain,
         // which exits with an error instructing to install the toolchain.
         try await Subprocess.Configuration(
-            executable: .path(MetalLocator.shared.path()),
+            executable: .path(MetalLocator.shared.path(tool)),
             arguments: Arguments(arguments),
             environment: environment,
             workingDirectory: workingDirectory,
@@ -114,26 +154,27 @@ struct MetalToolchainManager {
 
         // we don't cache failures, so that if the user installs the
         // toolchain later then we can retry successfully
-        private var cachedPath: FilePath?
+        private var cachedPaths: [String: FilePath] = [:]
 
-        func path() async throws -> FilePath {
-            if let cachedPath { return cachedPath }
+        func path(_ tool: String) async throws -> FilePath {
+            if let cached = cachedPaths[tool] { return cached }
             // this is re-entrant but that's okay
             let found = try await Subprocess.run(
                 .path("/usr/bin/xcrun"),
-                arguments: ["-f", "metal"],
+                arguments: ["-f", tool],
                 output: .string(limit: .max),
             )
             .checkSuccess()
             .standardOutput
             .trimmingCharacters(in: .whitespacesAndNewlines)
             let foundPath = FilePath(found)
-            cachedPath = foundPath
+            cachedPaths[tool] = foundPath
             return foundPath
         }
     }
     #else
-    func metalCommand(
+    func toolCommand(
+        _ tool: String,
         _ arguments: [String],
         environment: Environment = .inherit,
         workingDirectory: FilePath? = nil,
@@ -145,8 +186,12 @@ struct MetalToolchainManager {
               xtool metal-toolchain install
             """)
         }
+        let executable = toolsDirectory.appending(path: "bin/\(tool).exe")
+        guard Self.toolNames.contains(tool), FileManager.default.fileExists(atPath: executable.path) else {
+            throw Console.Error("The Metal toolchain has no \(tool) (\(executable.path))")
+        }
         return try await wineCommand(
-            [metalBin.path] + arguments,
+            [executable.path] + arguments,
             environment: environment,
             workingDirectory: workingDirectory,
         )
@@ -166,10 +211,6 @@ struct MetalToolchainManager {
 
     var toolsDirectory: URL {
         winePrefix.appending(path: "drive_c/Program Files/Metal Developer Tools")
-    }
-
-    private var metalBin: URL {
-        toolsDirectory.appending(path: "bin/metal.exe")
     }
 
     fileprivate var isInstalled: Bool {
@@ -230,6 +271,29 @@ struct MetalToolchainManager {
         )
         .checkSuccess()
         d.out.print("Metal installer completed")
+        let version = try await metalVersion(skipInstallCheck: true)
+        try Data().write(to: installMarker)
+        d.out.print("Installed \(version)")
+    }
+
+    /// Copies a Metal Developer Tools folder installed elsewhere (such as on Windows) into the Wine prefix.
+    fileprivate func install(fromDirectory path: String) async throws {
+        let source = URL(fileURLWithPath: path, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: source.appending(path: "bin/metal.exe").path) else {
+            throw Console.Error("'\(path)' is not a Metal Developer Tools folder: it has no bin/metal.exe")
+        }
+        try uninstall()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        d.out.print("Initializing Wine")
+        try await Subprocess.run(
+            wineCommand([#"C:\Windows\System32\cmd.exe"#, "/c", "exit", "0"]),
+            output: .discarded,
+        )
+        .checkSuccess()
+        d.out.print("Copying \(source.path)")
+        try FileManager.default.createDirectory(at: toolsDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: toolsDirectory)
+        try FileManager.default.copyItem(at: source, to: toolsDirectory)
         let version = try await metalVersion(skipInstallCheck: true)
         try Data().write(to: installMarker)
         d.out.print("Installed \(version)")

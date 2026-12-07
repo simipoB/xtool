@@ -28,6 +28,8 @@ extension EmulatedTools: DependencyKey {
             PlistBuddyTool(),
             XattrTool(),
         ]
+        // the rest of the Metal toolchain, for scripts (xcrun metallib, metal-tt, ...)
+        tools += MetalToolchainManager.toolNames.subtracting(["metal"]).sorted().map { MetalTool(name: $0) }
         #endif
         return tools
     }())
@@ -121,7 +123,7 @@ private struct ChmodTool: EmulatedTool {
 }
 
 private struct MetalTool: EmulatedTool {
-    var name: String { "metal" }
+    var name = "metal"
 
     func execute(
         commandLine: [String],
@@ -129,7 +131,8 @@ private struct MetalTool: EmulatedTool {
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
         try await Subprocess.run(
-            MetalToolchainManager.shared.metalCommand(
+            MetalToolchainManager.shared.toolCommand(
+                name,
                 Array(commandLine.dropFirst()),
                 environment: Environment(environment),
                 workingDirectory: workingDirectory.map { FilePath($0) },

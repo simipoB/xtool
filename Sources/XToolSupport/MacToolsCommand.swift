@@ -5,7 +5,7 @@ import XUtils
 
 /// Links named after macOS build commands, for build scripts written for a Mac.
 struct MacToolsCommand: ParsableCommand {
-    static let names = ["xcodebuild", "codesign", "sips", "PlistBuddy", "xattr"]
+    static let names = ["xcodebuild", "xcrun", "codesign", "sips", "PlistBuddy", "xattr"]
 
     static let configuration = CommandConfiguration(
         commandName: "mac-tools",
