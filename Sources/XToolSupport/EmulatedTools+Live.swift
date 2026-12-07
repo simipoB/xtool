@@ -122,7 +122,7 @@ private struct ChmodTool: EmulatedTool {
     }
 }
 
-private struct MetalTool: EmulatedTool {
+struct MetalTool: EmulatedTool {
     var name = "metal"
 
     func execute(
@@ -130,7 +130,7 @@ private struct MetalTool: EmulatedTool {
         workingDirectory: String?,
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
-        try await Subprocess.run(
+        let result = try await Subprocess.run(
             MetalToolchainManager.shared.toolCommand(
                 name,
                 Array(commandLine.dropFirst()),
@@ -141,6 +141,34 @@ private struct MetalTool: EmulatedTool {
             error: .data(limit: .max),
         )
         .emulatedToolResult
+        #if os(macOS)
+        return result
+        #else
+        return Self.withoutWineRenameNoise(result)
+        #endif
+    }
+
+    /// Wine lacks the rename LLVM tries first when it moves a finished output (or module cache
+    /// file) into place, so the tool prints "Rename failed: X.tmp (exists) -> X: invalid argument"
+    /// and then moves it another way. On success those lines are noise; on failure they stay.
+    static func withoutWineRenameNoise(_ result: EmulatedToolResult) -> EmulatedToolResult {
+        guard case .result(.exit(0), let stdout, let stderr) = result else { return result }
+        // Split the bytes, not a String: Windows tools end lines with \r\n, which Swift counts as one
+        // Character that never equals "\n". Each line keeps its own ending.
+        var lines: [Data] = []
+        var start = stderr.startIndex
+        for index in stderr.indices where stderr[index] == 0x0A {
+            lines.append(stderr[start...index])
+            start = stderr.index(after: index)
+        }
+        if start < stderr.endIndex { lines.append(stderr[start...]) }
+        let kept = lines.filter { line in
+            var text = String(decoding: line, as: UTF8.self)
+            while text.hasSuffix("\n") || text.hasSuffix("\r") || text.hasSuffix("\r\n") { text.removeLast() }
+            return !(text.hasPrefix("Rename failed: ") && text.hasSuffix(": invalid argument"))
+        }
+        guard kept.count != lines.count else { return result }
+        return .result(status: .exit(0), stdout: stdout, stderr: kept.reduce(Data(), +))
     }
 }
 
