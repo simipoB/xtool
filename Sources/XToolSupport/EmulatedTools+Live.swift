@@ -130,12 +130,20 @@ struct MetalTool: EmulatedTool {
         workingDirectory: String?,
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
+        #if os(macOS)
+        let temporary: URL? = nil
+        #else
+        // Its own temporary folder under Wine, so runs side by side do not share one.
+        let temporary: URL? = FileManager.default.temporaryDirectory.appending(path: "xtool-wine-\(UUID().uuidString)")
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+        #endif
         let result = try await Subprocess.run(
             MetalToolchainManager.shared.toolCommand(
                 name,
                 Array(commandLine.dropFirst()),
                 environment: Environment(environment),
                 workingDirectory: workingDirectory.map { FilePath($0) },
+                temporaryDirectory: temporary,
             ),
             // A source on standard input (`metal -x metal -`), as shader build scripts pass it. Without
             // this the tool reads nothing and still succeeds, giving an empty library.

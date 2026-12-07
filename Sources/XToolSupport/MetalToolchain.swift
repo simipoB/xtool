@@ -134,6 +134,7 @@ struct MetalToolchainManager {
         environment: Environment = .inherit,
         workingDirectory: FilePath? = nil,
         skipInstallCheck: Bool = false,
+        temporaryDirectory: URL? = nil,   // Wine only
     ) async throws -> Subprocess.Configuration {
         // SwiftBuild needs some help finding Metal: it's installed via a cryptex
         // on macOS, which `xcrun -f` can help us locate. If the Metal toolchain
@@ -179,6 +180,7 @@ struct MetalToolchainManager {
         environment: Environment = .inherit,
         workingDirectory: FilePath? = nil,
         skipInstallCheck: Bool = false,
+        temporaryDirectory: URL? = nil,
     ) async throws -> Subprocess.Configuration {
         guard skipInstallCheck || isInstalled else {
             throw Console.Error("""
@@ -190,11 +192,43 @@ struct MetalToolchainManager {
         guard Self.toolNames.contains(tool), FileManager.default.fileExists(atPath: executable.path) else {
             throw Console.Error("The Metal toolchain has no \(tool) (\(executable.path))")
         }
+        try await ensurePerRunTemporaryDirectory()
         return try await wineCommand(
             [executable.path] + arguments,
             environment: environment,
             workingDirectory: workingDirectory,
+            temporaryDirectory: temporaryDirectory,
         )
+    }
+
+    /// A Windows path for a Linux one, through Wine's Z: drive.
+    static func windowsPath(_ url: URL) -> String {
+        "Z:" + url.path.replacingOccurrences(of: "/", with: "\\")
+    }
+
+    private var perRunTemporaryMarker: URL {
+        directory.appending(path: "wine-temp-per-run")
+    }
+
+    private var sharedTemporaryDirectory: URL {
+        winePrefix.appending(path: "drive_c/xtool-temp")
+    }
+
+    /// Wine takes TEMP and TMP from its registry, never from the environment, so every tool run
+    /// shares one folder; metal-tt runs side by side then fail on each other's temporary files
+    /// ("cannot write ...\Temp\inlined-xxxx.metallib"). The registry values become
+    /// %XTL_WINE_TEMP%, which each run sets (wineCommand). Done once per prefix.
+    private func ensurePerRunTemporaryDirectory() async throws {
+        guard !FileManager.default.fileExists(atPath: perRunTemporaryMarker.path) else { return }
+        for name in ["TEMP", "TMP"] {
+            try await Subprocess.run(
+                wineCommand(["reg", "add", #"HKCU\Environment"#, "/v", name, "/t", "REG_EXPAND_SZ", "/d", "%XTL_WINE_TEMP%", "/f"]),
+                output: .discarded,
+                error: .discarded,
+            )
+            .checkSuccess()
+        }
+        try Data().write(to: perRunTemporaryMarker)
     }
 
     private var directory: URL {
@@ -221,6 +255,7 @@ struct MetalToolchainManager {
         _ arguments: [String],
         environment: Environment = .inherit,
         workingDirectory: FilePath? = nil,
+        temporaryDirectory: URL? = nil,
     ) async throws -> Subprocess.Configuration {
         let winePath: FilePath
         do {
@@ -228,11 +263,14 @@ struct MetalToolchainManager {
         } catch let error where error.code == .executableNotFound {
             throw Console.Error("xtool could not locate Wine. Please install it first.")
         }
+        let temporary = temporaryDirectory ?? sharedTemporaryDirectory
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         return Subprocess.Configuration(
             executable: .path(winePath),
             arguments: Arguments(arguments),
             environment: environment.updating([
                 "WINEPREFIX": winePrefix.path,
+                "XTL_WINE_TEMP": Self.windowsPath(temporary),
             ]),
             workingDirectory: workingDirectory,
             platformOptions: .withGracefulShutDown,
