@@ -47,21 +47,30 @@ public actor RCodesignSigner: Signer {
             signingIdentity = .adHoc
         }
 
-        var originalPermissions: [(String, Int)] = []
-        try updatePermissions(dir: app) { path, permissions in
-            originalPermissions.append((path, permissions))
-            permissions = 0o644
-        }
+        // Files are made plain 0644 while rcodesign signs. Put every mode back afterwards even if
+        // changing them or signing fails partway, and keep restoring when one file can't be restored.
+        var changedPermissions: [(path: String, original: Int)] = []
         let signResult = Result {
+            try updatePermissions(dir: app, changed: &changedPermissions) { _ in 0o644 }
             try RCodesign.sign(at: app, identity: signingIdentity, options: .init(entitlements: entitlements, shallow: !deep))
         }
-        for (path, permissions) in originalPermissions {
-            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: path)
+        var restoreError: (any Swift.Error)?
+        for (path, original) in changedPermissions.reversed() {
+            do {
+                try FileManager.default.setAttributes([.posixPermissions: original], ofItemAtPath: path)
+            } catch {
+                restoreError = restoreError ?? error
+            }
         }
-        return try signResult.get()
+        try signResult.get()
+        if let restoreError { throw restoreError }
     }
 
-    private func updatePermissions(dir: URL, transform: (String, inout Int) throws -> Void) throws {
+    /// Sets each regular file's mode to `transform(mode)` and records every file it changed, with its
+    /// original mode, once the change has succeeded.
+    private func updatePermissions(
+        dir: URL, changed: inout [(path: String, original: Int)], transform: (Int) -> Int
+    ) throws {
         guard let enumerator = FileManager.default.enumerator(
             at: dir,
             includingPropertiesForKeys: [.isDirectoryKey]
@@ -71,10 +80,10 @@ public actor RCodesignSigner: Signer {
             let path = file.path
             let attributes = try FileManager.default.attributesOfItem(atPath: path)
             guard let permissions = attributes[.posixPermissions] as? Int else { continue }
-            var newValue = permissions
-            try transform(path, &newValue)
+            let newValue = transform(permissions)
             guard newValue != permissions else { continue }
             try FileManager.default.setAttributes([.posixPermissions: newValue], ofItemAtPath: path)
+            changed.append((path, permissions))
         }
     }
 
