@@ -237,9 +237,20 @@ let package = Package(
                 .product(name: "Dependencies", package: "swift-dependencies"),
             ]
         ),
+        .systemLibrary(
+            name: "CXZlib",
+            pkgConfig: "zlib",
+            providers: [.apt(["zlib1g-dev"])]
+        ),
+        .target(
+            name: "XAssetCatalog",
+            dependencies: ["CXZlib"],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "XToolSupport",
             dependencies: [
+                "XAssetCatalog",
                 "XPIF",
                 "XcodePIFConversion",
                 "XcodeProjects",

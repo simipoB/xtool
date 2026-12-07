@@ -9,11 +9,13 @@
         A10000000000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* App.swift */; };
         A10000000000000000000002 /* ExampleSupport in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000001 /* ExampleSupport */; };
         A10000000000000000000003 /* message.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* message.txt */; };
+        A10000000000000000000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
         A20000000000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
         A20000000000000000000003 /* message.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = message.txt; sourceTree = "<group>"; };
+        A20000000000000000000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
         A20000000000000000000004 /* DemoXcode.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DemoXcode.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -44,7 +46,7 @@
         };
         A40000000000000000000003 /* Resources */ = {
             isa = PBXGroup;
-            children = (A20000000000000000000003 /* message.txt */);
+            children = (A20000000000000000000003 /* message.txt */, A20000000000000000000009 /* Assets.xcassets */);
             path = Resources;
             sourceTree = "<group>";
         };
@@ -97,7 +99,7 @@
         A60000000000000000000001 /* Resources */ = {
             isa = PBXResourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (A10000000000000000000003 /* message.txt in Resources */);
+            files = (A10000000000000000000003 /* message.txt in Resources */, A10000000000000000000009 /* Assets.xcassets in Resources */);
             runOnlyForDeploymentPostprocessing = 0;
         };
 /* End PBXResourcesBuildPhase section */
@@ -150,6 +152,8 @@
         A80000000000000000000003 /* Debug */ = {
             isa = XCBuildConfiguration;
             buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
                 CODE_SIGN_STYLE = Automatic;
                 GENERATE_INFOPLIST_FILE = YES;
                 "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = YES;
@@ -165,6 +169,8 @@
         A80000000000000000000004 /* Release */ = {
             isa = XCBuildConfiguration;
             buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
                 CODE_SIGN_STYLE = Automatic;
                 GENERATE_INFOPLIST_FILE = YES;
                 "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = YES;

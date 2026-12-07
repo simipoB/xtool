@@ -1,0 +1,5 @@
+module CXZlib [system] {
+    header "shim.h"
+    link "z"
+    export *
+}
