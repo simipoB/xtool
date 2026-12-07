@@ -67,6 +67,13 @@ import Testing
         #expect(decoded.pixels == pixels)
     }
 
+    @Test func tinyImagesUseBareLZVN() throws {
+        let pixels: [UInt8] = Array([[44, 1, 7, 255] as [UInt8]].repeated(4).joined())
+        let blob = Deepmap2.encode(pixels, width: 2, rows: 2, mode: .automatic)
+        #expect(!blob.contains(Data("bvx-".utf8)))
+        #expect(try #require(Deepmap2.decode(blob)).pixels == pixels)
+    }
+
     @Test func fewColorsUsePalette() throws {
         let colors: [[UInt8]] = [[0, 0, 255, 255], [255, 255, 255, 255], [10, 20, 30, 128]]
         let pixels = (0..<(300 * 200)).flatMap { colors[($0 / 7) % 3] }

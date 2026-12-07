@@ -75,7 +75,7 @@ enum Deepmap2 {
         while row < rows {
             let count = min(rowsPerSegment, rows - row)
             let slice = Data(pixels[(row * rowBytes)..<((row + count) * rowBytes)])
-            segments.append((count, LZFSE.stream(slice)))
+            segments.append((count, LZFSE.deepmapStream(slice)))
             row += count
         }
         return segmented(method: 3, width: width, segments: segments)
@@ -103,7 +103,7 @@ enum Deepmap2 {
             }
             p += 4
         }
-        let stream = LZFSE.stream(Data(indices))
+        let stream = LZFSE.deepmapStream(Data(indices))
         var data = palette
         data.appendLE(UInt32(stream.count))
         data.append(stream)
@@ -124,7 +124,7 @@ enum Deepmap2 {
             // without that row carried over), so the encoder never does that; see defaultSegment.
             var previous = [Int](repeating: 0, count: width * 3)
             let data = defaultSegment(pixels, width: width, firstRow: row, rows: count, previous: &previous)
-            segments.append((count, LZFSE.stream(data)))
+            segments.append((count, LZFSE.deepmapStream(data)))
             row += count
         }
         return segmented(method: 2, width: width, segments: segments)
