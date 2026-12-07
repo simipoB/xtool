@@ -74,6 +74,12 @@ public actor BuildCoordinator {
         overrides["CODE_SIGN_IDENTITY[__destination_platform=YES]"] = "-"
         #endif
         overrides["AD_HOC_CODE_SIGNING_ALLOWED"] = "YES"
+        #if !os(macOS)
+        // builtin-copyStrings can only detect a .strings file's encoding through Foundation APIs
+        // that exist on Darwin, so every file without a declared encoding fails elsewhere. Fall
+        // back to UTF-8 (what xcstringstool and most editors write) unless the project declares one.
+        overrides["STRINGS_FILE_INPUT_ENCODING"] = "$(InputFileTextEncoding:default=utf-8)"
+        #endif
         // when LINKER_DRIVER=swiftc, LC_BUILD_VERSION.sdk is not set correctly by default.
         // specifically, it invokes the clang linker-driver with `--sysroot ...` but Clang
         // only looks at `-isysroot` to determine the SDK version. this primarily affects
