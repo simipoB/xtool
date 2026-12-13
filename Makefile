@@ -43,8 +43,10 @@ endif
 
 .PHONY: linux
 # dev build for Linux
+# (no manifest cache: Package.swift reads the git commit for the version stamp,
+# and a cached manifest would keep the commit of the build that first evaluated it)
 linux:
-	swift build --product xtool $(ALL_SWIFTFLAGS)
+	swift build --product xtool --manifest-cache none $(ALL_SWIFTFLAGS)
 
 .PHONY: linux-clean
 # clean build artifacts for Linux
