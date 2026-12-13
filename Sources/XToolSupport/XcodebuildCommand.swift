@@ -49,6 +49,12 @@ struct XcodebuildCommand: AsyncParsableCommand {
     @Flag(name: .customLong("disableSandbox"), help: "Disable the sandbox when evaluating Swift Package manifests")
     var disableSandbox = false
 
+    @Flag(name: .customLong("version", withSingleDash: true), help: "Print the Xcode version the SDK came from, as xcodebuild -version does")
+    var printVersion = false
+
+    @Option(name: .customLong("jobs", withSingleDash: true), help: "Accepted for xcodebuild compatibility; the build already runs tasks in parallel")
+    var jobs: Int?
+
     @Argument(help: ArgumentHelp("The action (build) and KEY=VALUE build settings", valueName: "action|setting=value"))
     var arguments: [String] = []
 
@@ -91,6 +97,13 @@ struct XcodebuildCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
+        if printVersion {
+            guard let sdk = try DarwinSDK.current(), let xcode = XcodeVersion(developerDirectory: sdk.developerDirectory) else {
+                throw Console.Error("No Darwin SDK with an Xcode version.plist: run 'xtool setup' first.")
+            }
+            print("Xcode \(xcode.shortVersion)\nBuild version \(xcode.build)")
+            return
+        }
         let invocation = try Self.invocation(
             arguments: arguments, configuration: configuration, destinations: destinations, sdk: sdk
         )

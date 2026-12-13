@@ -11,6 +11,8 @@ struct XcodeVersion {
     var major: String
     /// `XCODE_VERSION_MINOR`, e.g. `2720`.
     var minor: String
+    /// The marketing version, e.g. `27.2`, as `xcodebuild -version` prints it.
+    var shortVersion: String
 
     init?(developerDirectory: URL) {
         let url = developerDirectory.deletingLastPathComponent().appending(path: "version.plist")
@@ -29,6 +31,7 @@ struct XcodeVersion {
         let third = parts.count > 2 ? parts[2] : 0
         func format(_ value: Int) -> String { String(format: "%04d", value) }
         self.build = build
+        self.shortVersion = version
         self.actual = format(first * 100 + second * 10 + third)
         self.major = format(first * 100)
         self.minor = format(first * 100 + second * 10)
